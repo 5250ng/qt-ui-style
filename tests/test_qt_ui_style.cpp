@@ -49,12 +49,22 @@ class QtUiStyleTest : public QObject {
             QStringLiteral("qtUiStyleTitleLabel"));
         QVERIFY(label);
         QCOMPARE(label->text(), QStringLiteral("Dialog title"));
+#ifdef Q_OS_MACOS
+        QVERIFY(!dialog.windowFlags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(dialog.titleBar()->isHidden());
+        QCOMPARE(dialog.windowTitle(), QStringLiteral("Dialog title"));
+        QCOMPARE(dialog.layout()->contentsMargins(), QMargins());
+        dialog.setResizable(false);
+        QApplication::processEvents();
+        QCOMPARE(dialog.minimumSize(), dialog.maximumSize());
+#else
+        QVERIFY(dialog.windowFlags().testFlag(Qt::FramelessWindowHint));
         QVERIFY(label->width() > 0);
-
         auto *closeButton = dialog.titleBar()->findChild<QPushButton *>(
             QStringLiteral("qtUiStyleCloseButton"));
         QVERIFY(closeButton);
         QVERIFY(label->geometry().right() < closeButton->geometry().left());
+#endif
     }
 
     void resizeCursorWorksOverStatusBar() {

@@ -17,7 +17,12 @@ BaseFramelessDialog::BaseFramelessDialog(QWidget *parent)
       m_titleBar(new TitleBar(this)),
       m_rootLayout(new QVBoxLayout(this)),
       m_contentLayout(new QVBoxLayout(m_content)) {
+#ifdef Q_OS_MACOS
+    // Let QDialog use the system window frame and native modal behavior.
+    m_titleBar->hide();
+#else
     setWindowFlag(Qt::FramelessWindowHint);
+#endif
     m_titleBar->setMinMaxVisible(false);
     m_titleBar->menuBar()->hide();
 
@@ -28,8 +33,10 @@ BaseFramelessDialog::BaseFramelessDialog(QWidget *parent)
     m_rootLayout->addWidget(m_content, 1);
     updateResizeBorder();
 
-    setMouseTracking(true);
-    installEventFilter(this);
+    if (windowFlags().testFlag(Qt::FramelessWindowHint)) {
+        setMouseTracking(true);
+        installEventFilter(this);
+    }
 
     connect(this, &QWidget::windowTitleChanged, m_titleBar, &TitleBar::setTitle);
     connect(m_titleBar, &TitleBar::closeRequested, this, &QDialog::reject);
@@ -50,6 +57,9 @@ void BaseFramelessDialog::setResizable(bool resizable) {
         return;
     }
     m_resizable = resizable;
+    if (resizable && !windowFlags().testFlag(Qt::FramelessWindowHint)) {
+        setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    }
     updateResizeBorder();
 }
 
@@ -114,8 +124,12 @@ Qt::CursorShape BaseFramelessDialog::cursorForEdges(Qt::Edges edges) const {
 }
 
 void BaseFramelessDialog::updateResizeBorder() {
-    const int margin = m_resizable ? ResizeMargin : 0;
+    const bool frameless = windowFlags().testFlag(Qt::FramelessWindowHint);
+    const int margin = frameless && m_resizable ? ResizeMargin : 0;
     m_rootLayout->setContentsMargins(margin, margin, margin, margin);
+    if (!frameless) {
+        m_rootLayout->setSizeConstraint(m_resizable ? QLayout::SetDefaultConstraint : QLayout::SetFixedSize);
+    }
     unsetCursor();
 }
 
