@@ -5,6 +5,7 @@
 #include <QtUiStyle/TitleBar.h>
 
 #include <QApplication>
+#include <QImage>
 #include <QLabel>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -81,6 +82,30 @@ class QtUiStyleTest : public QObject {
         QCOMPARE(spy.count(), 1);
         QCOMPARE(window.titleBar()->palette().color(QPalette::Window), style.background);
         QCOMPARE(window.titleBar()->palette().color(QPalette::ButtonText), style.foreground);
+    }
+
+    void restoreIconKeepsRearOutlineOutsideFrontWindow_data() {
+        QTest::addColumn<qreal>("scale");
+        QTest::newRow("standard") << qreal(1.0);
+        QTest::newRow("fractional") << qreal(1.5);
+        QTest::newRow("double") << qreal(2.0);
+    }
+
+    void restoreIconKeepsRearOutlineOutsideFrontWindow() {
+        QFETCH(qreal, scale);
+        TitleBar bar;
+        bar.setMaximized(true);
+        auto *button = bar.findChild<QPushButton *>(QStringLiteral("qtUiStyleMaximizeButton"));
+        QVERIFY(button);
+        QCOMPARE(button->accessibleName(), QStringLiteral("Restore"));
+
+        const QPixmap pixmap = button->icon().pixmap(button->iconSize(), scale);
+        QCOMPARE(pixmap.size(), button->iconSize() * scale);
+        QCOMPARE(pixmap.devicePixelRatio(), scale);
+        const QImage image = pixmap.toImage();
+        // The rear left edge stops before the foreground window's interior.
+        QCOMPARE(image.pixelColor(int(3 * scale), int(5 * scale)).alpha(), 0);
+        QVERIFY(image.pixelColor(int(8.5 * scale), int(4.5 * scale)).alpha() > 0);
     }
 
     void dialogCloseButtonRejects() {
