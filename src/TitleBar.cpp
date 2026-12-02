@@ -8,14 +8,18 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QIconEngine>
 #include <QLabel>
+#include <QLibraryInfo>
 #include <QMenuBar>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QSizePolicy>
+#include <QVersionNumber>
 
 namespace qt_ui_style {
 namespace {
@@ -28,7 +32,7 @@ QString buttonStyle(const QColor &hoverColor) {
         .arg(hoverColor.name(QColor::HexArgb));
 }
 
-QIcon lineIcon(const QColor &color, int size, bool restore) {
+QIcon maximizeIcon(const QColor &color, int size) {
     QPixmap pixmap(size, size);
     pixmap.fill(Qt::transparent);
     QPainter painter(&pixmap);
@@ -37,14 +41,57 @@ QIcon lineIcon(const QColor &color, int size, bool restore) {
     painter.setBrush(Qt::NoBrush);
 
     const int margin = size / 5;
-    if (restore) {
-        painter.drawRect(margin + 1, margin, size - 2 * margin - 1, size - 2 * margin - 1);
-        painter.drawRect(margin, margin + 2, size - 2 * margin - 1, size - 2 * margin - 1);
-    } else {
-        painter.drawRect(margin, margin, size - 2 * margin, size - 2 * margin);
-    }
+    painter.drawRect(margin, margin, size - 2 * margin, size - 2 * margin);
     return QIcon(pixmap);
 }
+
+class RestoreIconEngine final : public QIconEngine {
+  public:
+    explicit RestoreIconEngine(const QColor &color) : m_color(color) {}
+
+    QIconEngine *clone() const override { return new RestoreIconEngine(m_color); }
+
+    void paint(QPainter *painter, const QRect &rect, QIcon::Mode, QIcon::State) override {
+        const qreal scale = qMin(rect.width(), rect.height()) / 10.0;
+        painter->save();
+        painter->translate(QRectF(rect).center());
+        painter->scale(scale, scale);
+        painter->translate(-5, -5);
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(QPen(m_color, 1.2, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
+        painter->setBrush(Qt::NoBrush);
+
+        QPainterPath rearWindow;
+        rearWindow.moveTo(3.5, 3.5);
+        rearWindow.lineTo(3.5, 1.5);
+        rearWindow.lineTo(8.5, 1.5);
+        rearWindow.lineTo(8.5, 6.5);
+        rearWindow.lineTo(6.5, 6.5);
+        painter->drawPath(rearWindow);
+        painter->drawRect(QRectF(1.5, 3.5, 5, 5));
+        painter->restore();
+    }
+
+    QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override {
+        QPixmap result(size);
+        result.fill(Qt::transparent);
+        QPainter painter(&result);
+        paint(&painter, result.rect(), mode, state);
+        return result;
+    }
+
+    QPixmap scaledPixmap(const QSize &size, QIcon::Mode mode, QIcon::State state, qreal scale) override {
+        // QtGui before 6.8 supplies a physical size. Newer QtGui supplies a
+        // logical size, including when it loads a library built on older Qt.
+        static const bool takesLogicalSize = QLibraryInfo::version() >= QVersionNumber(6, 8);
+        QPixmap result = pixmap(takesLogicalSize ? size * scale : size, mode, state);
+        result.setDevicePixelRatio(scale);
+        return result;
+    }
+
+  private:
+    QColor m_color;
+};
 
 QIcon minimizeIcon(const QColor &color, int size) {
     QPixmap pixmap(size, size);
@@ -283,7 +330,7 @@ void TitleBar::updateButtonIcons() {
     const QColor color = palette().color(QPalette::ButtonText);
     const int size = m_minimizeButton->iconSize().width();
     m_minimizeButton->setIcon(minimizeIcon(color, size));
-    m_maximizeButton->setIcon(lineIcon(color, size, m_maximized));
+    m_maximizeButton->setIcon(m_maximized ? QIcon(new RestoreIconEngine(color)) : maximizeIcon(color, size));
     m_closeButton->setIcon(closeIcon(color, size));
 }
 
